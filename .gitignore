@@ -1,0 +1,5 @@
+build/
+build-log.txt
+.vscode/
+.vs/
+*.user
