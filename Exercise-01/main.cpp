@@ -25,6 +25,7 @@ int main(int argc, char *argv[])
     format.setProfile(QSurfaceFormat::OpenGLContextProfile::CompatibilityProfile);
     // format.setOption(QSurfaceFormat::FormatOption::DeprecatedFunctions);
     // format.setOption(QSurfaceFormat::FormatOption::DebugContext);
+    format.setSwapInterval(0); // Decouple frame rate from monitor
     QSurfaceFormat::setDefaultFormat(format);
 
     QApplication a(argc, argv);

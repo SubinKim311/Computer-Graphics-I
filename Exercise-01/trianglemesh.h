@@ -13,6 +13,8 @@
 #define TRIANGLEMESH_H
 
 #include <array>
+#include <sstream>
+#include <string>
 #include <vector>
 
 #include <QOpenGLFunctions_2_1>
@@ -37,6 +39,23 @@ private:
     Vertices vertices;
     Normals normals;
     Triangles triangles;
+
+    // === LOAD HELPERS ===
+
+    // Parse the indices of one face line ("f ..." without the leading "f"),
+    // split polygons into triangles (fan) and append them to triangles.
+    // Returns false and skips the face if an index is invalid or there are fewer than 3.
+    bool parseFace(std::istringstream &ls, const char *loader, const char *filename,
+                   int lineNumber);
+
+    // Convert laser scanner angles (in degrees) to a vertex position.
+    // Returns false if laser and camera ray do not meet in front of the scanner.
+    static bool lsaToVertex(float alphaDeg, float betaDeg, float gammaDeg, float baseline,
+                            Vertex &out);
+
+    // Print "<loader>: <filename>:<lineNumber>: <message>" to std::cerr.
+    static void reportError(const char *loader, const char *filename, int lineNumber,
+                            const std::string &message);
 
 public:
     // ================

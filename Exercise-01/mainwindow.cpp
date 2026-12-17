@@ -50,6 +50,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             &MainWindow::changeTriangleCount);
     connect(ui->openGLWidget, &OpenGLView::fpsCountChanged, this, &MainWindow::changeFpsCount);
 
+    // Configurable scene count
+    connect(ui->sceneCountSpinBox, &QSpinBox::valueChanged, ui->openGLWidget,
+            &OpenGLView::updateSceneCount);
+
     statusBar()->showMessage(tr("OpenGL-Fenster geöffnet."));
 }
 

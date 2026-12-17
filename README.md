@@ -2,10 +2,6 @@
 
 **Subin Kim** · TU Darmstadt · Winter semester 2026/27
 
-![Ford GT90 showroom lighting test](Exercise-02/screenshots/test1.png)
-
-*Exercise 02 — Ford GT90 showroom lighting test using GLSL.*
-
 ## Exercises
 
 | Project | Topics | Implementation |
@@ -13,7 +9,19 @@
 | [01 · Triangle meshes](Exercise-01/) | OBJ and LSA loading, area-weighted and angle-weighted normals | [Mesh processing](Exercise-01/trianglemesh.cpp) |
 | [02 · GPU rendering](Exercise-02/) | Vertex buffers, indexed drawing, toon shading and showroom lighting | [Shaders](Exercise-02/Shader/) |
 
-This private archive contains my working copies of team coursework built on the supplied Qt 6 and OpenGL framework. It includes course models and development renders. The shared repository holds the team submission history.
+### [Exercise 01 · Triangle meshes](Exercise-01/)
+
+Our team built a viewer that loads OBJ meshes and LSA scanner measurements and renders them in OpenGL immediate mode. Compare area-weighted and angle-weighted normals on the same model, then increase **Szenen** from 1 to 25 to test rendering performance.
+
+[Team report and controls](Exercise-01/README.md) · [Mesh implementation](Exercise-01/trianglemesh.cpp)
+
+### [Exercise 02 · GPU rendering](Exercise-02/)
+
+My working copy uses indexed vertex buffers and GLSL shaders. The [lighting tests](Exercise-02/README.md) show how material changes affect the bodywork, windows and wheels.
+
+![Ford GT90 showroom lighting test](Exercise-02/screenshots/test1.png)
+
+Both projects use the supplied Qt 6 and OpenGL framework. The shared team repository holds the submission history.
 
 ## Build and run on Windows
 

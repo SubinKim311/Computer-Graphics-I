@@ -21,10 +21,10 @@ OpenGLView::OpenGLView(QWidget *parent) : QOpenGLWidget(parent)
 {
     setDefaults();
 
-    // Load ballon mesh
-    //triMesh.loadOBJ("../Modelle/ballon.obj");
-    triMesh.loadLSA("../Modelle/delphin.lsa");
-    balloonMesh.loadOBJ("../Modelle/ballon.obj");
+    // Load Meshes
+    balloonMesh.loadLSA("../Modelle/ballon.lsa");
+    dragonMesh.loadOBJ("../Modelle/chinese-fireball-dragon.obj");
+    castleMesh.loadOBJ("../Modelle/hrusov-castle.obj");
 
     // Load the sphere of the light
     sphereMesh.loadOBJ("../Modelle/sphere.obj");
@@ -67,6 +67,9 @@ void OpenGLView::initializeGL()
     GLfloat shininessMaterial = 128.0f;
     f->glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, shininessMaterial);
     f->glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, specularLightMaterial);
+
+    // Recalc normals for resized meshes
+    f->glEnable(GL_NORMALIZE);
 }
 
 void OpenGLView::resizeGL(int w, int h)
@@ -74,7 +77,7 @@ void OpenGLView::resizeGL(int w, int h)
     // Calculate new projection matrix
     QMatrix4x4 projectionMatrix;
     const float aspectRatio = static_cast<float>(w) / static_cast<float>(h);
-    projectionMatrix.perspective(65.f, aspectRatio, 0.1f, 100.f);
+    projectionMatrix.perspective(65.f, aspectRatio, 0.1f, 1000.f);
 
     // Resize viewport
     f->glViewport(0, 0, w, h);
@@ -114,25 +117,17 @@ void OpenGLView::paintGL()
     drawLight();
 
     // draw object
-    //f->glDisable(GL_LIGHTING); // Task 3에서 모델 모양 확인용
     f->glEnable(GL_LIGHTING);
-    f->glColor3f(1.f, 0.1f, 0.1f);
-    f->glPushMatrix();
-    f->glTranslatef(1.0f, 1.0f, 1.0f);
-    triMesh.draw(f);
-    f->glPopMatrix();
 
-    // Task 5: draw balloon meshes beside the dolphin.
-    f->glColor3f(0.2f, 0.65f, 1.0f);
-
-    const int columns = static_cast<int>(std::ceil(std::sqrt(balloonCopies)));
-    for (int copy = 0; copy < balloonCopies; ++copy) {
-        const float x = -2.0f + 1.2f * (copy % columns);
-        const float y = 1.0f + 1.2f * (copy / columns);
+    const float offsetX = (gridCols - 1) * SPACING_X / 2.f;
+    const float offsetZ = (gridRows - 1) * SPACING_Z / 2.f;
+    for (int i = 0; i < sceneCount; i++) {
+        int row = i / gridCols; // No floor function needed because of integer division
+        int col = i % gridCols;
 
         f->glPushMatrix();
-        f->glTranslatef(x, y, -1.0f);
-        balloonMesh.draw(f);
+        f->glTranslatef(col * SPACING_X - offsetX, 0.f, -row * SPACING_Z + offsetZ);
+        drawScene();
         f->glPopMatrix();
     }
 
@@ -176,6 +171,33 @@ void OpenGLView::drawLight()
     f->glPopMatrix();
 }
 
+void OpenGLView::drawScene()
+{
+    // Balloon
+    f->glColor3f(0.1f, 0.5f, 0.9f);
+    f->glPushMatrix();
+    f->glTranslatef(4.0f, 7.0f, -3.0f);
+    f->glScalef(0.5f, 0.5f, 0.5f);
+    balloonMesh.draw(f);
+    f->glPopMatrix();
+
+    // Dragon
+    f->glColor3f(0.8f, 0.4f, 0.f);
+    f->glPushMatrix();
+    f->glTranslatef(-3.0f, 6.0f, -3.0f);
+    f->glRotatef(60.f, 0.f, 1.f, 0.f);
+    f->glScalef(0.3f, 0.3f, 0.3f);
+    dragonMesh.draw(f);
+    f->glPopMatrix();
+
+    // Castle
+    f->glColor3f(0.2f, 0.4f, 0.2f);
+    f->glPushMatrix();
+    f->glTranslatef(0.f, 0.f, -2.f);
+    castleMesh.draw(f);
+    f->glPopMatrix();
+}
+
 void OpenGLView::moveLight()
 {
     lightPos.rotY(lightMotionSpeed * (deltaTimer.restart() / 1000.f));
@@ -183,20 +205,16 @@ void OpenGLView::moveLight()
 
 unsigned int OpenGLView::getTriangleCount() const
 {
-    // TODO: Needs to be updated for multiple rendered meshes.
-    return static_cast<unsigned int>(triMesh.getTriangles().size()
-                                     + balloonCopies * balloonMesh.getTriangles().size()
-                                     + sphereMesh.getTriangles().size());
+    // SOLVED: 5. Needs to be updated for multiple rendered meshes.
+    size_t sceneTriangles = balloonMesh.getTriangles().size() + dragonMesh.getTriangles().size()
+            + castleMesh.getTriangles().size();
+    return sphereMesh.getTriangles().size() + sceneCount * sceneTriangles;
 }
 
 void OpenGLView::setDefaults()
 {
-    // scene Information
-    centerPos = Vec3f(1.0f, -2.0f, -5.0f);
-    angleX = 0.0f;
-    angleY = 0.0f;
+    fitCameraToScenes(); // also sets the light position
     // light information
-    lightPos = Vec3f(-10.0f, 0.0f, 0.0f);
     lightMotionSpeed = 80.0f;
 }
 
@@ -208,8 +226,9 @@ void OpenGLView::refreshFpsCounter()
 
 void OpenGLView::recalcNormals(bool weightByAngle)
 {
-    triMesh.calculateNormals(weightByAngle);
     balloonMesh.calculateNormals(weightByAngle);
+    dragonMesh.calculateNormals(weightByAngle);
+    castleMesh.calculateNormals(weightByAngle);
     update();
 }
 
@@ -223,6 +242,32 @@ void OpenGLView::triggerLightMovement(bool shouldMove)
             deltaTimer.start();
         }
     }
+}
+
+void OpenGLView::updateSceneCount(int count)
+{
+    sceneCount = count;
+    gridCols = static_cast<int>(std::ceil(std::sqrt(sceneCount)));
+    gridRows = (sceneCount + gridCols - 1) / gridCols; // Rounded up integer division
+    fitCameraToScenes();
+}
+
+void OpenGLView::fitCameraToScenes()
+{
+    // Half extent of the whole grid; +7 / +8 = half size of one scene
+    const float halfWidth = (gridCols - 1) * SPACING_X / 2.f + 7.f;
+    const float halfDepth = (gridRows - 1) * SPACING_Z / 2.f + 8.f;
+    const float radius = std::sqrt(halfWidth * halfWidth + halfDepth * halfDepth);
+
+    // Distance at which a sphere of this radius fits into the 65° fov
+    const float distance = radius / std::sin(32.5f * M_PI / 180.f);
+
+    centerPos = Vec3f(0.f, -4.f, -distance); // -4 because scene center is around 4 units high
+    angleX = 0.f;
+    angleY = 20.f; // Look slightly from above
+
+    // Update light position
+    lightPos = Vec3f(-(radius + 5.f), 0.f, 0.f);
 }
 
 void OpenGLView::cameraMoves(float deltaX, float deltaY, float deltaZ)

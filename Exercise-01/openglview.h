@@ -32,6 +32,7 @@ public slots:
     void refreshFpsCounter();
     void recalcNormals(bool weightByAngle = false);
     void triggerLightMovement(bool shouldMove = true);
+    void updateSceneCount(int count);
     void cameraMoves(float deltaX, float deltaY, float deltaZ);
     void cameraRotates(float deltaX, float deltaY);
 
@@ -56,11 +57,10 @@ private:
     float lightMotionSpeed;
 
     // rendered objects
-    TriangleMesh triMesh;
-    //task5
     TriangleMesh balloonMesh;
-    static constexpr int balloonCopies = 1;
-    //
+    TriangleMesh dragonMesh;
+    TriangleMesh castleMesh;
+
     TriangleMesh sphereMesh;
 
     // FPS counter, needed for FPS calculation
@@ -73,9 +73,18 @@ private:
     QElapsedTimer deltaTimer;
     bool lightMoves = false;
 
+    // Scenes rendered in a grid
+    int sceneCount = 1;
+    int gridCols = 1;
+    int gridRows = 1;
+    static constexpr float SPACING_X = 15.f;
+    static constexpr float SPACING_Z = 20.f;
+
     void drawCS();
     void drawLight();
+    void drawScene();
     void moveLight();
+    void fitCameraToScenes(); // Frame camera to see all scenes
     unsigned int getTriangleCount() const;
 };
 
