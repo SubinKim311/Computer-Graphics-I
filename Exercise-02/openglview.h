@@ -30,8 +30,6 @@ public:
     OpenGLView(QWidget* parent = nullptr);
 
 public slots:
-    void pauseRotation(bool paused) { rotationPaused = paused; }
-    void setShowroom(bool on);
     void setGridSize(int gridSize);
     void setDefaults();
     void refreshFpsCounter();
@@ -41,6 +39,8 @@ public slots:
     void changeShader(unsigned int index);
     void changeRenderMode(unsigned int index);
     void compileShader(const QString& vertexShaderPath, const QString& fragmentShaderPath);
+    void setScene(int index);
+    void setTurntablePaused(bool paused) { turntablePaused = paused; }
 
 protected:
     void initializeGL() override;
@@ -50,25 +50,16 @@ protected:
 signals:
     void fpsCountChanged(int newFps);
     void triangleCountChanged(unsigned int newTriangles);
+    void drawTimeChanged(double ms);
     void shaderCompiled(unsigned int index);
 
 private:
-    TriangleMesh car, cube;
-    bool showroom = false, studioCountShown = false;
-    GLuint studioProgram = 0, toonProgram = 0;
-    unsigned carShader = 0;
-    bool rotationPaused = false;
-    float turn = 120, lampAngle = 0;
-    float panX = 0, panY = 0, zoom = 0, yaw = 0, pitch = 14;
-    qint64 previousFrame = 0;
-    QElapsedTimer studioClock;
-    void drawShowroom();
     //current render mode
     enum class RenderMode {
         IMMEDIATE = 0,
         ARRAY = 1,
         VBO = 2,
-    } currentRenderMode = RenderMode::IMMEDIATE;
+    } currentRenderMode;
     GLuint currentProgram = 0;
 
     QOpenGLFunctions_2_1* f;
@@ -82,7 +73,7 @@ private:
     float lightMotionSpeed;
 
     //rendered objects
-    TriangleMesh triMesh;
+    TriangleMesh teddyMesh;
     TriangleMesh sphereMesh;
 
     //count of objects to render
@@ -91,18 +82,46 @@ private:
     //FPS counter, needed for FPS calculation
     unsigned int frameCounter = 0;
 
-    // Timer for accurate FPS measurement
-    QElapsedTimer fpsElapsedTimer;
-
     //timer for counting FPS
     QTimer fpsCounterTimer;
+    QElapsedTimer fpsElapsedTimer;
 
     //timer for counting delta time of a frame, needed for light movement
     QElapsedTimer deltaTimer;
     bool lightMoves = false;
 
+    QElapsedTimer drawTimer;
+    qint64 drawTimeSumNs = 0;
+
     //shaders
     std::vector<GLuint> programIDs;
+
+    // showroom scene (task 5)
+    enum class Scene { PERFORMANCE = 0, SHOWROOM = 1 } currentScene = Scene::PERFORMANCE;
+    TriangleMesh carMesh;
+    TriangleMesh cubeMesh;
+    GLuint studioProgram = 0;
+    QElapsedTimer animationTimer;
+
+    struct ShowroomCamera
+    {
+        float panX = 0.f, panY = 0.f, zoom = 0.f;
+        float yaw = 0.f; // extra turntable rotation from the mouse, degrees
+        float pitch = 14.f; // camera tilt, degrees
+    } showroomCamera;
+    bool turntablePaused = false;
+    float turntableAngle = 120.f; // degrees
+    float keyLightAngle = 0.f; // radians
+    qint64 lastShowroomFrameMs = 0;
+
+    void drawMesh(TriangleMesh &mesh);
+    void setMaterial(int material);
+    void drawShowroom();
+    void setupShowroomLights();
+    void drawBox(const Vec3f &center, const Vec3f &halfSize, int material);
+    void drawRoom();
+    void drawTurntable();
+    void drawCar();
 
     void drawCS();
     void drawLight();
@@ -111,6 +130,3 @@ private:
 };
 
 #endif // OPENGLVIEW_H
-
-
-

@@ -52,52 +52,29 @@ void TriangleMesh::calculateNormals() {
 }
 
 void TriangleMesh::rewriteAllVBOs() {
-    //TODO: Fill VBO buffers with data (Ex. 2)
-
-    if (VBOv == 0 || VBOn == 0 || VBOf == 0) return;
-
-    // Upload vertex data
+    // SOLVED: Fill VBO buffers with data (Ex. 2)
     f->glBindBuffer(GL_ARRAY_BUFFER, VBOv);
-    f->glBufferData(GL_ARRAY_BUFFER,
-                    vertices.size() * sizeof(Vertex),
-                    vertices.data(),
+    f->glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(vertices[0]), vertices.data(),
                     GL_STATIC_DRAW);
-
-    // Upload normal data
-    f->glBindBuffer(GL_ARRAY_BUFFER, VBOn);
-    f->glBufferData(GL_ARRAY_BUFFER,
-                    normals.size() * sizeof(Normal),
-                    normals.data(),
-                    GL_STATIC_DRAW);
-
-    // Upload index data
-    f->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, VBOf);
-    f->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                    triangles.size() * sizeof(Triangle),
-                    triangles.data(),
-                    GL_STATIC_DRAW);
-
-    // Unbind buffers
     f->glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    f->glBindBuffer(GL_ARRAY_BUFFER, VBOn);
+    f->glBufferData(GL_ARRAY_BUFFER, normals.size() * sizeof(normals[0]), normals.data(),
+                    GL_STATIC_DRAW);
+    f->glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    f->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, VBOf);
+    f->glBufferData(GL_ELEMENT_ARRAY_BUFFER, triangles.size() * sizeof(triangles[0]),
+                    triangles.data(), GL_STATIC_DRAW);
     f->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 }
 
 void TriangleMesh::createAllVBOs() {
-    //TODO: Generate Buffers (Ex. 2)
+    // SOLVED: Generate Buffers (Ex. 2)
+    f->glGenBuffers(1, &VBOv);
+    f->glGenBuffers(1, &VBOn);
+    f->glGenBuffers(1, &VBOf);
 
-    // Generate vertex buffer
-    if (VBOv == 0)
-        f->glGenBuffers(1, &VBOv);
-
-    // Generate normal buffer
-    if (VBOn == 0)
-        f->glGenBuffers(1, &VBOn);
-
-    // Generate index buffer
-    if (VBOf == 0)
-        f->glGenBuffers(1, &VBOf);
-
-    // Upload data into buffers
     rewriteAllVBOs();
 }
 
@@ -302,63 +279,39 @@ void TriangleMesh::drawImmediate() {
 }
 
 void TriangleMesh::drawArray() {
-    if (triangles.empty()) return;
-
-    // Unbind VBOs
-    f->glBindBuffer(GL_ARRAY_BUFFER, 0);
-    f->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-
-    // Enable vertex and normal arrays
+	if (triangles.empty()) return;
+    // SOLVED: Implement Array Mode (Ex. 1)
     f->glEnableClientState(GL_VERTEX_ARRAY);
     f->glEnableClientState(GL_NORMAL_ARRAY);
 
-    // Specify vertex and normal data
-    f->glVertexPointer(3, GL_FLOAT, sizeof(Vertex), vertices.data());
-    f->glNormalPointer(GL_FLOAT, sizeof(Normal), normals.data());
+    f->glVertexPointer(3, GL_FLOAT, 0, vertices.data());
+    f->glNormalPointer(GL_FLOAT, 0, normals.data());
 
-    // Draw triangles
-    f->glDrawElements(GL_TRIANGLES,
-                      static_cast<GLsizei>(triangles.size() * 3),
-                      GL_UNSIGNED_INT,
-                      triangles.data());
+    f->glDrawElements(GL_TRIANGLES, triangles.size() * 3, GL_UNSIGNED_INT, triangles.data());
 
-    // Disable arrays
-    f->glDisableClientState(GL_NORMAL_ARRAY);
     f->glDisableClientState(GL_VERTEX_ARRAY);
+    f->glDisableClientState(GL_NORMAL_ARRAY);
 }
 
 void TriangleMesh::drawVBO() {
-    //TODO: Implement VBO Mode (Ex. 2)
-
-    if (triangles.empty()) return;
-    if (VBOv == 0 || VBOn == 0 || VBOf == 0) return;
-
-    // Enable vertex and normal arrays
+	if (triangles.empty()) return;
+	if (VBOv == 0 || VBOn == 0 || VBOf == 0) return;
+    // SOLVED: Implement VBO Mode (Ex. 2)
     f->glEnableClientState(GL_VERTEX_ARRAY);
     f->glEnableClientState(GL_NORMAL_ARRAY);
 
-    // Bind vertex buffer
     f->glBindBuffer(GL_ARRAY_BUFFER, VBOv);
-    f->glVertexPointer(3, GL_FLOAT, sizeof(Vertex), nullptr);
-
-    // Bind normal buffer
-    f->glBindBuffer(GL_ARRAY_BUFFER, VBOn);
-    f->glNormalPointer(GL_FLOAT, sizeof(Normal), nullptr);
-
-    // Bind index buffer
-    f->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, VBOf);
-
-    // Draw triangles
-    f->glDrawElements(GL_TRIANGLES,
-                      static_cast<GLsizei>(triangles.size() * 3),
-                      GL_UNSIGNED_INT,
-                      nullptr);
-
-    // Disable arrays
-    f->glDisableClientState(GL_NORMAL_ARRAY);
-    f->glDisableClientState(GL_VERTEX_ARRAY);
-
-    // Unbind buffers
+    f->glVertexPointer(3, GL_FLOAT, 0, nullptr);
     f->glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    f->glBindBuffer(GL_ARRAY_BUFFER, VBOn);
+    f->glNormalPointer(GL_FLOAT, 0, nullptr);
+    f->glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    f->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, VBOf);
+    f->glDrawElements(GL_TRIANGLES, triangles.size() * 3, GL_UNSIGNED_INT, nullptr);
     f->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+
+    f->glDisableClientState(GL_VERTEX_ARRAY);
+    f->glDisableClientState(GL_NORMAL_ARRAY);
 }

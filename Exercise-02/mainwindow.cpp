@@ -13,12 +13,17 @@
 
 #include <QFileDialog>
 #include <QMouseEvent>
+#include <QComboBox>
+#include <QCheckBox>
 
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
 
 void MainWindow::refreshStatusBarMessage() const {
-    statusBar()->showMessage(tr("FPS: %1, Triangles: %2").arg(fpsCount).arg(triangleCount));
+    statusBar()->showMessage(tr("FPS: %1, Draw time: %2 ms, Triangles: %3")
+                                     .arg(fpsCount)
+                                     .arg(drawTimeMs, 0, 'f', 2)
+                                     .arg(triangleCount));
 }
 
 void MainWindow::changeTriangleCount(unsigned int triangles)
@@ -33,38 +38,37 @@ void MainWindow::changeFpsCount(unsigned int fps)
     refreshStatusBarMessage();
 }
 
+void MainWindow::changeDrawTime(double ms)
+{
+    drawTimeMs = ms;
+    refreshStatusBarMessage();
+}
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
-    auto scene = new QCheckBox("GT90 Showroom", this);
-    ui->verticalLayout->insertWidget(0, scene);
-    auto pause = new QCheckBox("Pause rotation", this);
-    ui->verticalLayout->insertWidget(1, pause);
-    pause->hide();
-    connect(pause, &QCheckBox::toggled, ui->openGLWidget, &OpenGLView::pauseRotation);
-    connect(scene, &QCheckBox::toggled, this, [this,pause](bool on) {
-        auto shaders = ui->shaderComboBox;
-        QSignalBlocker block(shaders);
-        // Keep the choices for the two scenes independent.
-        const int active = on ? 1 : 0;
-        shaderChoice[1-active] = shaders->currentIndex();
-        modeChoice[1-active] = ui->drawModeComboBox->currentIndex();
-        if (on) {
-            shaders->insertItem(0, "Studio");
-            shaders->insertItem(1, "Toon");
-        } else {
-            shaders->removeItem(0);
-            shaders->removeItem(0);
-        }
-        shaders->setCurrentIndex(shaderChoice[active]);
-        ui->drawModeComboBox->setCurrentIndex(modeChoice[active]);
-        ui->openGLWidget->setShowroom(on);
-        ui->openGLWidget->changeShader(shaderChoice[active]);
-        ui->gridSizeSpinBox->setDisabled(on);
-        pause->setVisible(on);
+
+    // scene switch (task 5)
+    auto *sceneComboBox = new QComboBox(this);
+    sceneComboBox->addItems({ "Performance scene", "Showroom" });
+    ui->verticalLayout->insertWidget(0, sceneComboBox);
+    connect(sceneComboBox, &QComboBox::currentIndexChanged, ui->openGLWidget,
+            &OpenGLView::setScene);
+
+    // pause checkbox, only visible in the showroom; the grid size only matters in the performance
+    // scene
+    auto *pauseCheckBox = new QCheckBox("Pause turntable", this);
+    ui->verticalLayout->insertWidget(1, pauseCheckBox);
+    pauseCheckBox->hide();
+    connect(pauseCheckBox, &QCheckBox::toggled, ui->openGLWidget, &OpenGLView::setTurntablePaused);
+    connect(sceneComboBox, &QComboBox::currentIndexChanged, this, [this, pauseCheckBox](int index) {
+        const bool showroom = (index == 1);
+        pauseCheckBox->setVisible(showroom);
+        ui->gridSizeSpinBox->setDisabled(showroom);
     });
+
     connect(ui->exitButton, &QPushButton::clicked, qApp, &QApplication::exit);
     connect(ui->gridSizeSpinBox, &QSpinBox::valueChanged, ui->openGLWidget, &OpenGLView::setGridSize);
     connect(ui->lightMovementCheckBox, &QCheckBox::clicked, ui->openGLWidget, &OpenGLView::triggerLightMovement);
@@ -75,6 +79,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(ui->openGLWidget, &OpenGLView::triangleCountChanged, this, &MainWindow::changeTriangleCount);
     connect(ui->openGLWidget, &OpenGLView::fpsCountChanged, this, &MainWindow::changeFpsCount);
+    connect(ui->openGLWidget, &OpenGLView::drawTimeChanged, this, &MainWindow::changeDrawTime);
     connect(ui->openGLWidget, &OpenGLView::shaderCompiled, this, &MainWindow::addShaderToList, Qt::QueuedConnection);
 
     ui->openGLWidget->setGridSize(ui->gridSizeSpinBox->value());
@@ -126,7 +131,4 @@ void MainWindow::openShaderLoadingDialog() {
 void MainWindow::addShaderToList(unsigned int index) {
     ui->shaderComboBox->addItem(QStringLiteral("Shader %1").arg(index));
 }
-
-
-
 

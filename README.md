@@ -17,9 +17,9 @@ Our team built a viewer that loads OBJ meshes and LSA scanner measurements and r
 
 ### [Exercise 02 · GPU rendering](Exercise-02/)
 
-My working copy uses indexed vertex buffers and GLSL shaders. The [lighting tests](Exercise-02/README.md) show how material changes affect the bodywork, windows and wheels.
+Our team compared immediate mode, vertex arrays and vertex buffer objects (VBOs) by measuring draw time for a grid of teddy bears. In the showroom, switch between toon and studio shading to see how three coloured lights affect a rotating car.
 
-![Ford GT90 showroom lighting test](Exercise-02/screenshots/test1.png)
+[Team report and controls](Exercise-02/README.md) · [Mesh implementation](Exercise-02/trianglemesh.cpp) · [GLSL shaders](Exercise-02/Shader/)
 
 Both projects use the supplied Qt 6 and OpenGL framework. The shared team repository holds the submission history.
 

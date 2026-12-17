@@ -30,6 +30,7 @@ private slots:
 public slots:
     void changeTriangleCount(unsigned int triangles);
     void changeFpsCount(unsigned int fps);
+    void changeDrawTime(double ms);
 
 public:
     MainWindow(QWidget *parent = nullptr);
@@ -40,11 +41,10 @@ protected:
     void mouseMoveEvent(QMouseEvent* ev) override;
 
 private:
-    int shaderChoice[2] = {0, 0};
-    int modeChoice[2] = {0, 2};
     Ui::MainWindow *ui;
     unsigned int fpsCount = 0;
     unsigned int triangleCount = 0;
+    double drawTimeMs = 0.0;
     void refreshStatusBarMessage() const;
 
     // mouse information
@@ -52,4 +52,3 @@ private:
     float mouseSensitivy = 1.0f;
 };
 #endif // MAINWINDOW_H
-

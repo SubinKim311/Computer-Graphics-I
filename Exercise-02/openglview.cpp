@@ -18,6 +18,17 @@
 #include "shader.h"
 #include "openglview.h"
 
+namespace {
+// material ids of the studio shader (Shader/Studio.frag)
+enum Material { ROOM = 0, LAMP = 1, DECK = 2, RIM = 3, CAR_PAINT = 4 };
+
+constexpr float TURNTABLE_RADIUS = 4.5f;
+constexpr float TURNTABLE_HEIGHT = 0.39f;
+constexpr int TURNTABLE_SEGMENTS = 128;
+constexpr float TURNTABLE_SPEED = 10.f; // degrees per second
+constexpr float KEY_LIGHT_SPEED = 2.0f; // radians per second
+}
+
 OpenGLView::OpenGLView(QWidget* parent) : QOpenGLWidget(parent) {
     setDefaults();
 
@@ -26,7 +37,6 @@ OpenGLView::OpenGLView(QWidget* parent) : QOpenGLWidget(parent) {
     fpsCounterTimer.setSingleShot(false);
     fpsCounterTimer.start();
     fpsElapsedTimer.start();
-
 }
 
 void OpenGLView::setGridSize(int gridSize)
@@ -44,17 +54,14 @@ void OpenGLView::initializeGL()
 
     // set OpenGL ptrs for the TriangleMeshes
     sphereMesh.setGLFunctionPtr(f);
-    triMesh.setGLFunctionPtr(f);
+    teddyMesh.setGLFunctionPtr(f);
 
     //Load ballon mesh
-    char const* filename = "../Modelle/ballon.obj";
-    triMesh.loadOBJ(filename);
+    char const *filename = "../Modelle/Sketched-Teddy-org.obj";
+    teddyMesh.loadOBJ(filename);
 
     //Load the sphere of the light
     sphereMesh.loadOBJ("../Modelle/sphere.obj");
-
-    // Update triangle count after loading meshes
-    emit triangleCountChanged(getTriangleCount());
 
     // black screen
     f->glClearColor(0.f,0.f,0.f,1.f);
@@ -82,6 +89,16 @@ void OpenGLView::initializeGL()
     f->glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, shininessMaterial);
     f->glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, specularLightMaterial);
     f->glEnable(GL_NORMALIZE);
+
+    // showroom scene (task 5)
+    carMesh.setGLFunctionPtr(f);
+    cubeMesh.setGLFunctionPtr(f);
+    carMesh.loadOBJ("../Modelle/83ford-gt90.obj");
+    cubeMesh.loadOBJ("../Modelle/cube.obj");
+    studioProgram = readShaders(f, "../Shader/Studio.vert", "../Shader/Studio.frag");
+    animationTimer.start();
+
+    emit triangleCountChanged(getTriangleCount());
 }
 
 void OpenGLView::resizeGL(int w, int h)
@@ -106,15 +123,17 @@ void OpenGLView::resizeGL(int w, int h)
 
 void OpenGLView::paintGL()
 {
-    if (showroom) {
+    if (currentScene == Scene::SHOWROOM) {
         drawShowroom();
         ++frameCounter;
         update();
         return;
     }
+
     // clear and set camera
     f->glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-//    f->glClearColor(0.0f, 0.0f, 0.0f, 1.0f); // Set to black or any color you want for the background
+    // f->glClearColor(0.0f, 0.0f, 0.0f, 1.0f); // Set to black or any color you want for the
+    // background
     f->glLoadIdentity();
 
     // translate to centerPos
@@ -146,6 +165,10 @@ void OpenGLView::paintGL()
     // draw objects
     f->glEnable(GL_LIGHTING);
     f->glColor3f(1.f,0.1f,0.1f);
+
+    f->glFinish();
+    drawTimer.start();
+
     for (int i = -gridSize; i <= gridSize; ++i) {
         for (int j = -gridSize; j <= gridSize; ++j) {
             if (i != 0 || j != 0) {
@@ -156,20 +179,46 @@ void OpenGLView::paintGL()
             } else f->glColor3f(1, 1, 1);
             f->glPushMatrix();
             f->glTranslatef(4.0f * i, 0.0f, 4.0f * j);
+            // Task 3: Performance study (Sketched-Teddy, 91,262 triangles per mesh, Release build,
+            // VSync off). Draw time = time for the grid loop, measured with QElapsedTimer between
+            // two glFinish() calls, averaged over one second.
+            //
+            //                gridSize 2 (25 meshes, 2.3M tris)   gridSize 3 (49 meshes, 4.5M tris)
+            // Immediate      26 FPS   37.1 ms                     13 FPS   73.0 ms
+            // Vertex array   80 FPS   11.4 ms                     46 FPS   20.9 ms
+            // VBO           730 FPS    0.7 ms                    570 FPS    1.0 ms
+            //
+            // Immediate mode is the slowest because every single corner of every triangle is sent
+            // to the graphics card with its own function call. Vertex arrays hand over the whole
+            // mesh at once, which saves most of these calls. But the mesh data is still copied to
+            // the graphics card again in every frame. VBOs copy the mesh data to the graphics card
+            // only once, when the model is loaded. After that, drawing only tells the graphics card
+            // to use the data it already has. That is why VBOs are by far the fastest, and why
+            // their time hardly grows with more teddies.
+            // Note on the measurement procedure:
+            // The glFinish() calls are necessary because OpenGL works asynchronously: without them,
+            // the FPS counter showed about 2700 FPS in VBO mode with gridSize=2, although the GPU
+            // had not finished drawing. On the other hand, the glFinish() calls slow down the whole
+            // program, because the CPU has to wait for the GPU in every frame. This isn't really a
+            // problem for our comparison, because this is the case for all three modes.
             switch (currentRenderMode) {
                 case RenderMode::ARRAY:
-                    triMesh.drawArray();
+                    teddyMesh.drawArray();
                     break;
                 case RenderMode::VBO:
-                    triMesh.drawVBO();
+                    teddyMesh.drawVBO();
                     break;
                 default:
-                    triMesh.drawImmediate();
+                    teddyMesh.drawImmediate();
                     break;
             }
             f->glPopMatrix();
         }
     }
+
+    f->glFinish();
+    drawTimeSumNs += drawTimer.nsecsElapsed();
+
     ++frameCounter;
     update();
 
@@ -216,26 +265,24 @@ void OpenGLView::moveLight()
 
 unsigned int OpenGLView::getTriangleCount() const
 {
-    // Task 3
-
-    // Calculate the actual number of objects
+    if (currentScene == Scene::SHOWROOM) {
+        // car + 7 boxes (floor, wall, 5 light strips) + turntable (fan and side strip)
+        return carMesh.getTriangles().size() + 7 * cubeMesh.getTriangles().size()
+                + 3 * TURNTABLE_SEGMENTS;
+    }
+    // The draw loop runs from -gridSize to +gridSize, i.e. 2 * gridSize + 1 objects per axis. The
+    // framework used gridSize * gridSize, which is wrong.
     const unsigned int side = 2 * gridSize + 1;
-    const unsigned int objectCount = side * side;
-
-    // Calculate the total number of triangles
-    return static_cast<unsigned int>(
-        objectCount * triMesh.getTriangles().size()
-        + sphereMesh.getTriangles().size()
-    );
+    return side * side * teddyMesh.getTriangles().size() + sphereMesh.getTriangles().size();
 }
 
 void OpenGLView::setDefaults()
 {
-    if (showroom) {
-        panX = panY = zoom = yaw = 0;
-        pitch = 14;
+    if (currentScene == Scene::SHOWROOM) {
+        showroomCamera = ShowroomCamera();
         return;
     }
+
     // scene Information
     centerPos = Vec3f(1.0f, -2.0f, -5.0f);
     angleX = 0.0f;
@@ -247,18 +294,15 @@ void OpenGLView::setDefaults()
 
 void OpenGLView::refreshFpsCounter()
 {
-    // Measure the actual elapsed time in milliseconds
-    const qint64 elapsed = fpsElapsedTimer.restart();
-
-    if (elapsed > 0) {
-        // Calculate frames per second
-        const double fps = frameCounter * 1000.0 / elapsed;
-
-        // Update the FPS display
-        emit fpsCountChanged(static_cast<int>(fps + 0.5));
+    // the QTimer does not fire exactly every 1000 ms, so divide by the real elapsed time
+    const qint64 elapsedMs = fpsElapsedTimer.restart();
+    if (elapsedMs > 0) {
+        emit fpsCountChanged(qRound(frameCounter * 1000.0 / elapsedMs));
     }
-
-    // Reset the frame counter
+    if (frameCounter > 0) {
+        emit drawTimeChanged(drawTimeSumNs / 1e6 / frameCounter);
+        drawTimeSumNs = 0;
+    }
     frameCounter = 0;
 }
 
@@ -276,12 +320,13 @@ void OpenGLView::triggerLightMovement(bool shouldMove)
 
 void OpenGLView::cameraMoves(float deltaX, float deltaY, float deltaZ)
 {
-    if (showroom) {
-        panX += deltaX * .025f;
-        panY += deltaY * .025f;
-        zoom = std::min(5.f, std::max(-18.f, zoom + deltaZ * .025f));
+    if (currentScene == Scene::SHOWROOM) {
+        showroomCamera.panX += deltaX * 0.025f;
+        showroomCamera.panY += deltaY * 0.025f;
+        showroomCamera.zoom = std::clamp(showroomCamera.zoom + deltaZ * 0.025f, -18.f, 5.f);
         return;
     }
+
     centerPos[0] += deltaX;
     centerPos[1] += deltaY;
     centerPos[2] += deltaZ;
@@ -291,17 +336,17 @@ void OpenGLView::cameraMoves(float deltaX, float deltaY, float deltaZ)
 
 void OpenGLView::cameraRotates(float deltaX, float deltaY)
 {
-    if (showroom) {
-        yaw += deltaX * .35f;
-        pitch = std::max(2.f, std::min(65.f, pitch + deltaY * .3f));
+    if (currentScene == Scene::SHOWROOM) {
+        showroomCamera.yaw += deltaX * 0.35f;
+        showroomCamera.pitch = std::clamp(showroomCamera.pitch + deltaY * 0.3f, 2.f, 65.f);
         return;
     }
+
     angleX = std::fmod(angleX + deltaX, 360.f);
     angleY += deltaY;
 }
 
 void OpenGLView::changeShader(unsigned int index) {
-    if (showroom) { carShader = index; return; }
     makeCurrent();
     currentProgram = 0;
     switch (index) {
@@ -342,139 +387,182 @@ void OpenGLView::changeRenderMode(unsigned int index) {
 }
 
 void OpenGLView::compileShader(const QString& vertexShaderPath, const QString& fragmentShaderPath) {
+    // called from a button, i.e. outside paintGL, so the GL context must be made current
     makeCurrent();
     GLuint programHandle = readShaders(f, vertexShaderPath, fragmentShaderPath);
     doneCurrent();
     if (programHandle) {
         programIDs.push_back(programHandle);
-        emit shaderCompiled(static_cast<unsigned>(programIDs.size() - 1));
+        emit shaderCompiled(programIDs.size() - 1);
     }
 }
 
-
-void OpenGLView::setShowroom(bool on)
+void OpenGLView::setScene(int index)
 {
-    showroom = on; studioCountShown = false;
-    studioClock.start();
-    previousFrame = 0;
-    if (!on && lightMoves) deltaTimer.restart();
-    if (!on) emit triangleCountChanged(getTriangleCount());
-    update();
+    currentScene = static_cast<Scene>(index);
+    // avoid a jump of the animation after the showroom was hidden for a while
+    lastShowroomFrameMs = animationTimer.elapsed();
+    emit triangleCountChanged(getTriangleCount());
+}
+
+void OpenGLView::drawMesh(TriangleMesh &mesh)
+{
+    switch (currentRenderMode) {
+    case RenderMode::ARRAY:
+        mesh.drawArray();
+        break;
+    case RenderMode::VBO:
+        mesh.drawVBO();
+        break;
+    default:
+        mesh.drawImmediate();
+        break;
+    }
+}
+
+void OpenGLView::setMaterial(int material)
+{
+    f->glUniform1i(f->glGetUniformLocation(studioProgram, "material"), material);
 }
 
 void OpenGLView::drawShowroom()
 {
-    if (!studioProgram) {
-        studioProgram = readShaders(f, "../Shader/Studio.vert", "../Shader/Studio.frag");
-        if (!studioProgram) { showroom = false; return; }
-        car.setGLFunctionPtr(f);
-        cube.setGLFunctionPtr(f);
-        car.loadOBJ("../Modelle/83ford-gt90.obj");
-        cube.loadOBJ("../Modelle/cube.obj");
+    // advance the animation by the time since the last frame, so it can be paused
+    const qint64 nowMs = animationTimer.elapsed();
+    const float dt = (nowMs - lastShowroomFrameMs) / 1000.f;
+    lastShowroomFrameMs = nowMs;
+    const float time = nowMs / 1000.f;
+    if (!turntablePaused) {
+        turntableAngle = std::fmod(turntableAngle + TURNTABLE_SPEED * dt, 360.f);
     }
-    if (!studioCountShown) {
-        emit triangleCountChanged(static_cast<unsigned>(car.getTriangles().size()+7*cube.getTriangles().size()+3*128));
-        studioCountShown = true;
+    if (lightMoves) {
+        keyLightAngle += KEY_LIGHT_SPEED * dt; // "Licht bewegen" checkbox
     }
-    const qint64 now = studioClock.elapsed();
-    const float dt = (now - previousFrame) * .001f;
-    previousFrame = now;
-    if (!rotationPaused) turn = std::fmod(turn + 10.f*dt, 360.f);
-    if (lightMoves) lampAngle += dt;
-    const float t = now * .001f;
-    f->glPushAttrib(GL_ALL_ATTRIB_BITS);
-    f->glClearColor(.055f,.062f,.075f,1);
+
+    // keep the light and clear colour changes local to this scene
+    f->glPushAttrib(GL_LIGHTING_BIT | GL_COLOR_BUFFER_BIT);
+    f->glClearColor(0.055f, 0.062f, 0.075f, 1.f);
     f->glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    f->glUseProgram(studioProgram);
-    f->glUniform1f(f->glGetUniformLocation(studioProgram,"time"),t);
-    f->glMatrixMode(GL_MODELVIEW);
-    f->glPushMatrix();
+
+    // showroom camera: pan, zoom and tilt with the mouse. On narrow windows it
+    // moves back so that the whole turntable stays visible.
+    const float aspect = float(width()) / std::max(height(), 1);
     f->glLoadIdentity();
-    const float aspect = float(width())/std::max(height(),1);
-    f->glTranslatef(panX,panY-.8f,zoom-9.6f/std::min(1.f,aspect));
-    f->glRotatef(pitch,1,0,0);
-    auto lamp = [&](int id,float x,float y,float z,float r,float g,float b) {
-        GLfloat pos[] = {x,y,z,1}, color[] = {r,g,b,1};
-        f->glLightfv(GL_LIGHT0+id,GL_POSITION,pos);
-        f->glLightfv(GL_LIGHT0+id,GL_DIFFUSE,color);
-    };
-    const float s = std::sin(lampAngle), c = std::cos(lampAngle);
-    lamp(0,-4*c+3*s,6,3*c+4*s,1.3f,1.25f,1.18f);
-    lamp(1,5,3,1,.62f,.78f,1.1f);
-    lamp(2,0,4,-5,1.4f,1.11f,.86f);
+    f->glTranslatef(showroomCamera.panX, showroomCamera.panY - 0.8f,
+                    showroomCamera.zoom - 9.6f / std::min(1.f, aspect));
+    f->glRotatef(showroomCamera.pitch, 1.f, 0.f, 0.f);
 
-    // Material IDs: room, lamps, deck, metal edge, paint.
-    const GLint material = f->glGetUniformLocation(studioProgram,"material");
-    auto drawMesh = [&](TriangleMesh& mesh) {
-        switch (currentRenderMode) {
-            case RenderMode::ARRAY: mesh.drawArray(); break;
-            case RenderMode::VBO: mesh.drawVBO(); break;
-            default: mesh.drawImmediate(); break;
-        }
-    };
-    auto box = [&](float x,float y,float z,float a,float b,float c,int id) {
-        f->glUniform1i(material,id);
-        f->glPushMatrix();
-        f->glTranslatef(x,y,z);
-        f->glScalef(a,b,c);
-        drawMesh(cube);
-        f->glPopMatrix();
-    };
-    box(0,-.49f,0,40,.1f,40,0);
-    box(0,3,-7,40,9,.1f,0);
-    for(int side : {-1,1}) {
-        box(side*5.6f,2.4f,-6.8f,.055f,2.8f,.04f,1);
-        box(side*6.4f,2.4f,-6.8f,.018f,2.8f,.04f,1);
-    }
-    box(0,5.15f,-6.8f,5.6f,.05f,.04f,1);
+    f->glUseProgram(studioProgram);
+    f->glUniform1f(f->glGetUniformLocation(studioProgram, "time"), time);
 
-    // The car inherits the rotation of the turntable.
+    setupShowroomLights();
+    drawRoom();
+
+    // scene graph: room -> turntable -> car. The car sits on the turntable
+    // and inherits its rotation. Dragging the mouse adds showroomCamera.yaw.
     f->glPushMatrix();
-    f->glRotatef(turn+yaw,0,1,0);
-    constexpr int segments = 128;
-    f->glUniform1i(material,2);
-    f->glBegin(GL_TRIANGLE_FAN);
-    f->glNormal3f(0,1,0);
-    f->glVertex3f(0,0,0);
-    for(int i=0;i<=segments;++i) {
-        float a = i*6.2831853f/segments;
-        f->glVertex3f(4.5f*std::cos(a),0,-4.5f*std::sin(a));
-    }
-    f->glEnd();
-    f->glUniform1i(material,3);
-    f->glBegin(GL_QUAD_STRIP);
-    for(int i=0;i<=segments;++i) {
-        float a = i*6.2831853f/segments;
-        float x=std::cos(a),z=std::sin(a);
-        f->glNormal3f(x,0,z);
-        f->glVertex3f(4.5f*x,0,4.5f*z);
-        f->glVertex3f(4.5f*x,-.39f,4.5f*z);
-    }
-    f->glEnd();
-    f->glUniform1i(material,4);
-    f->glRotatef(-90,1,0,0);
-    f->glTranslatef(.883411f,.91516f,.526727f);
-    // Keep the room in Studio shading while comparing shaders on the car.
-    f->glColor3f(.85f,.14f,.075f);
-    if (carShader == 1) {
-        if (!toonProgram)
-            toonProgram = readShaders(f, "../Shader/ToonShader.vert", "../Shader/ToonShader.frag");
-        if (toonProgram) f->glUseProgram(toonProgram);
-    } else if (carShader == 2 || carShader == 3) {
-        f->glUseProgram(0);
-        f->glEnable(GL_LIGHTING);
-        f->glEnable(GL_LIGHT0);
-        f->glEnable(GL_LIGHT1);
-        f->glEnable(GL_LIGHT2);
-        f->glShadeModel(carShader == 2 ? GL_SMOOTH : GL_FLAT);
-    } else if (carShader >= 4 && carShader-4 < programIDs.size()) {
-        f->glUseProgram(programIDs[carShader-4]);
-    }
-    drawMesh(car);
+    f->glRotatef(turntableAngle + showroomCamera.yaw, 0.f, 1.f, 0.f);
+    drawTurntable();
+    drawCar();
     f->glPopMatrix();
-    f->glPopMatrix();
+
+    f->glUseProgram(0);
     f->glPopAttrib();
-    f->glUseProgram(currentProgram);
 }
 
+void OpenGLView::setupShowroomLights()
+{
+    // The current modelview matrix only contains the camera, so these positions
+    // are room coordinates. glLightfv transforms them to eye coordinates.
+    const float angle = keyLightAngle;
 
+    struct Light
+    {
+        GLenum id;
+        GLfloat position[4];
+        GLfloat color[4];
+    };
+    const Light lights[] = {
+        // key light, circles around the car
+        { GL_LIGHT0,
+          { 5.f * std::sin(angle), 6.f, 5.f * std::cos(angle), 1.f },
+          { 1.3f, 1.25f, 1.18f, 1.f } },
+        // cool fill light from the right
+        { GL_LIGHT1, { 5.f, 3.f, 1.f, 1.f }, { 0.3f, 0.5f, 1.8f, 1.f } },
+        // warm back light
+        { GL_LIGHT2, { 0.f, 4.f, -5.f, 1.f }, { 1.8f, 0.8f, 0.2f, 1.f } },
+    };
+    for (const Light &light : lights) {
+        f->glLightfv(light.id, GL_POSITION, light.position);
+        f->glLightfv(light.id, GL_DIFFUSE, light.color);
+    }
+}
+
+void OpenGLView::drawBox(const Vec3f &center, const Vec3f &halfSize, int material)
+{
+    // cube.obj spans -1..1, so scaling by halfSize gives the wanted size
+    setMaterial(material);
+    f->glPushMatrix();
+    f->glTranslatef(center.x(), center.y(), center.z());
+    f->glScalef(halfSize.x(), halfSize.y(), halfSize.z());
+    drawMesh(cubeMesh);
+    f->glPopMatrix();
+}
+
+void OpenGLView::drawRoom()
+{
+    drawBox({ 0.f, -0.49f, 0.f }, { 40.f, 0.1f, 40.f }, ROOM); // floor
+    drawBox({ 0.f, 3.f, -7.f }, { 40.f, 9.f, 0.1f }, ROOM); // back wall
+    // two light strips on each side of the back wall and one across the top
+    for (float side : { -1.f, 1.f }) {
+        drawBox({ side * 5.6f, 2.4f, -6.8f }, { 0.055f, 2.8f, 0.04f }, LAMP);
+        drawBox({ side * 6.4f, 2.4f, -6.8f }, { 0.018f, 2.8f, 0.04f }, LAMP);
+    }
+    drawBox({ 0.f, 5.15f, -6.8f }, { 5.6f, 0.05f, 0.04f }, LAMP);
+}
+
+void OpenGLView::drawTurntable()
+{
+    constexpr float twoPi = 6.2831853f;
+
+    // top: a disc made of a triangle fan around the centre
+    setMaterial(DECK);
+    f->glBegin(GL_TRIANGLE_FAN);
+    f->glNormal3f(0.f, 1.f, 0.f);
+    f->glVertex3f(0.f, 0.f, 0.f);
+    for (int i = 0; i <= TURNTABLE_SEGMENTS; ++i) {
+        const float a = i * twoPi / TURNTABLE_SEGMENTS;
+        f->glVertex3f(TURNTABLE_RADIUS * std::cos(a), 0.f, -TURNTABLE_RADIUS * std::sin(a));
+    }
+    f->glEnd();
+
+    // side: a ring of quads with normals pointing outwards
+    setMaterial(RIM);
+    f->glBegin(GL_QUAD_STRIP);
+    for (int i = 0; i <= TURNTABLE_SEGMENTS; ++i) {
+        const float a = i * twoPi / TURNTABLE_SEGMENTS;
+        const float x = std::cos(a), z = std::sin(a);
+        f->glNormal3f(x, 0.f, z);
+        f->glVertex3f(TURNTABLE_RADIUS * x, 0.f, TURNTABLE_RADIUS * z);
+        f->glVertex3f(TURNTABLE_RADIUS * x, -TURNTABLE_HEIGHT, TURNTABLE_RADIUS * z);
+    }
+    f->glEnd();
+}
+
+void OpenGLView::drawCar()
+{
+    setMaterial(CAR_PAINT);
+    f->glPushMatrix();
+    // the model uses z as up axis, OpenGL uses y
+    f->glRotatef(-90.f, 1.f, 0.f, 0.f);
+    // move the bounding box centre to x = y = 0 and the wheels (lowest point) to z = 0
+    f->glTranslatef(0.883f, 0.915f, 0.527f);
+    // The car can use a shader chosen in the shader drop-down (e.g. the toon shader).
+    // With a fixed-function entry selected, currentProgram is 0 and the studio shader stays.
+    if (currentProgram != 0) {
+        f->glUseProgram(currentProgram);
+    }
+    drawMesh(carMesh);
+    f->glUseProgram(studioProgram);
+    f->glPopMatrix();
+}
